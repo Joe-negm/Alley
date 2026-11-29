@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maths Worksheet</title><link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📐</text></svg>">
+<style>
+:root{--bg:#f6f7fb;--c:#fff;--t:#1c2333;--m:#6b7385;--b:#dde1ea;--ac:#4f46e5;--ok:#16a34a;--no:#dc2626;--okb:#dcfce7;--nob:#fee2e2}
+@media(prefers-color-scheme:dark){:root{--bg:#10131c;--c:#1a1f2e;--t:#e8ebf4;--m:#97a0b5;--b:#2c3347;--ac:#818cf8;--okb:#12351f;--nob:#3b1717}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}h1{font-size:1.4rem;margin:.3em 0}h2{font-size:.85rem;color:var(--m);text-transform:uppercase;letter-spacing:.05em;margin:22px 0 8px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin:10px 0}
+button,input{font:inherit;color:inherit}input{width:100%;padding:12px;border:1px solid var(--b);border-radius:10px;background:var(--c);margin:8px 0}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;width:100%}
+.topic{display:block;width:100%;text-align:left;background:var(--c);border:1px solid var(--b);border-radius:12px;padding:12px 14px;margin:6px 0;cursor:pointer}
+.bar{height:6px;background:var(--b);border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ac)}
+.sm{color:var(--m);font-size:.85rem}.top{position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:5;border-bottom:1px solid var(--b)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.chips button{background:var(--c);border:1px solid var(--b);border-radius:99px;padding:5px 12px;margin-right:6px;cursor:pointer}.chips .on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.q{font-weight:600;margin-bottom:10px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.opts{grid-template-columns:1fr}}
+.o{background:var(--bg);border:1px solid var(--b);border-radius:10px;padding:10px;text-align:left;cursor:pointer}.o:disabled{cursor:default}
+.o.ok{background:var(--okb);border-color:var(--ok)}.o.no{background:var(--nob);border-color:var(--no)}.dot{display:inline-block;width:8px;height:8px;border-radius:9px;background:var(--ok)}
+.hide{display:none}
+</style></head><body><main>
+<div id="login" class="hide card"><h1>📐 Maths Worksheet</h1><p class="sm">Enter your full name to start. Your teacher can see your progress.</p><input id="nm" placeholder="Your full name" maxlength="60"><button class="btn" id="go">Start</button><p id="err" class="sm" style="color:var(--no)"></p></div>
+<div id="home" class="hide"><div class="row"><h1>Hello, <span id="who"></span> 👋</h1><span class="sm"><span class="dot"></span> online</span></div><div id="tot" class="sm"></div><div id="list"></div></div>
+<div id="ws" class="hide"><div class="top"><div class="row"><button id="back" class="chips" style="all:unset;cursor:pointer;color:var(--ac)">← Topics</button><b id="tt" class="sm"></b></div><div class="bar"><i id="pb"></i></div><div class="row" style="margin-top:8px"><span id="st" class="sm"></span><span class="chips"><button data-f="all" class="on">All</button><button data-f="todo">To do</button><button data-f="bad">Mistakes</button></span></div></div><div id="qs"></div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script><script src="questions.js"></script>
+<script>
+const $=s=>document.querySelector(s),sb=supabase.createClient(CFG.URL,CFG.KEY),show=id=>['login','home','ws'].forEach(x=>$('#'+x).classList.toggle('hide',x!=id));
+let me,ans={},pend=[],cur=null,Q=[],filt='all';
+async function boot(){try{const{data:{session}}=await sb.auth.getSession();if(session){const{data}=await sb.from('students').select('*').eq('id',session.user.id).maybeSingle();if(data){me=data;return start()}}}catch(e){}show('login')}
+$('#go').onclick=async()=>{const n=$('#nm').value.trim();if(n.length<2)return $('#err').textContent='Please enter your name.';
+ try{let{data:{session}}=await sb.auth.getSession();if(!session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
+ const row={id:session.user.id,name:n,last_seen:new Date().toISOString()},{error}=await sb.from('students').upsert(row);if(error)throw error;me=row;start()}catch(e){$('#err').textContent='Could not connect: '+e.message}};
+async function loadAns(){ans={};for(let f=0;;f+=1000){const{data}=await sb.from('answers').select('topic,qidx,chosen,is_correct').eq('student_id',me.id).range(f,f+999);if(!data)break;data.forEach(a=>ans[a.topic+'_'+a.qidx]={c:a.chosen,ok:a.is_correct});if(data.length<1000)break}}
+async function start(){await loadAns();home();beat();setInterval(beat,20000);document.addEventListener('visibilitychange',()=>!document.hidden&&beat())}
+async function beat(){if(document.hidden)return;flush();await sb.from('students').update({last_seen:new Date().toISOString(),current_topic:cur}).eq('id',me.id)}
+async function flush(){if(!pend.length)return;const b=[...pend],{error}=await sb.from('answers').upsert(b,{onConflict:'student_id,topic,qidx',ignoreDuplicates:true});if(!error)pend=pend.filter(x=>!b.includes(x))}
+const stat=t=>{let s=0,c=0;for(let i=0;i<100;i++){const a=ans[t+'_'+i];if(a){s++;c+=a.ok}}return{s,c}};
+function home(){cur=null;show('home');$('#who').textContent=me.name;let ts=0,tc=0,h='',u='';
+ TOPICS.forEach(t=>{const{s,c}=stat(t.id);ts+=s;tc+=c;if(t.unit!=u){u=t.unit;h+=`<h2>${u}</h2>`}h+=`<button class="topic" data-t="${t.id}"><div class="row"><b>${t.id+1}. ${t.name}</b><span class="sm">${s}/100</span></div><div class="sm">${s?c+' correct · '+(s-c)+' mistakes':'Not started'}</div><div class="bar"><i style="width:${s}%"></i></div></button>`});
+ $('#tot').textContent=`${ts} of ${TOPICS.length*100} solved · ${tc} correct`;$('#list').innerHTML=h;beat()}
+$('#list').onclick=e=>{const b=e.target.closest('.topic');if(b)open(+b.dataset.t)};
+$('#back').onclick=home;
+function open(t){cur=t;Q=TOPICS[t].qs();filt='all';show('ws');$('#tt').textContent=`${t+1}. ${TOPICS[t].name}`;
+ $('#qs').innerHTML=Q.map((q,i)=>`<div class="card" id="q${i}" data-i="${i}"><div class="sm">Question ${i+1}</div><div class="q">${q.q}</div><div class="opts">${q.o.map((o,j)=>`<button class="o" data-o="${j}">${o}</button>`).join('')}</div></div>`).join('');
+ Q.forEach((_,i)=>paint(i));upd();scrollTo(0,0);beat()}
+function paint(i){const a=ans[cur+'_'+i],q=Q[i];document.querySelectorAll(`#q${i} .o`).forEach((b,j)=>{const o=q.o[j];b.disabled=!!a;b.className='o'+(a?(j==q.a?' ok':o==a.c?' no':''):'')});
+ $('#q'+i).dataset.s=a?(a.ok?'ok':'bad'):'todo'}
+$('#qs').onclick=e=>{const b=e.target.closest('.o');if(!b||b.disabled)return;const i=+b.closest('.card').dataset.i,j=+b.dataset.o,q=Q[i],k=cur+'_'+i;if(ans[k])return;
+ ans[k]={c:q.o[j],ok:j==q.a};paint(i);upd();pend.push({student_id:me.id,topic:cur,qidx:i,question:q.q,chosen:q.o[j],correct_answer:q.o[q.a],is_correct:j==q.a});flush()};
+function upd(){const{s,c}=stat(cur);$('#pb').style.width=s+'%';$('#st').textContent=`${s}/100 solved · ${c} correct · ${s-c} mistakes`;applyF()}
+function applyF(){document.querySelectorAll('#qs .card').forEach(c=>c.classList.toggle('hide',filt=='todo'?c.dataset.s!='todo':filt=='bad'?c.dataset.s!='bad':false))}
+document.querySelector('.chips:last-child').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;document.querySelectorAll('.chips:last-child button').forEach(x=>x.classList.toggle('on',x==b));applyF()};
+boot();
+</script></body></html>
