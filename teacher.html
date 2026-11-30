@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teacher Dashboard</title>
+<style>
+:root{--bg:#f6f7fb;--c:#fff;--t:#1c2333;--m:#6b7385;--b:#dde1ea;--ac:#4f46e5;--ok:#16a34a;--no:#dc2626;--off:#9ca3af}
+@media(prefers-color-scheme:dark){:root{--bg:#10131c;--c:#1a1f2e;--t:#e8ebf4;--m:#97a0b5;--b:#2c3347;--ac:#818cf8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:16px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin:10px 0;overflow-x:auto}input,select,button{font:inherit;color:inherit;padding:10px;border:1px solid var(--b);border-radius:8px;background:var(--c)}
+button.p{background:var(--ac);color:#fff;border:0;cursor:pointer}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--b);white-space:nowrap}th{color:var(--m);font-size:.8rem}tr.s{cursor:pointer}tr.s:hover{background:var(--bg)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:9px;background:var(--off);margin-right:6px}.dot.on{background:var(--ok);box-shadow:0 0 0 3px #16a34a33}.sm{color:var(--m);font-size:.85rem}.no{color:var(--no)}.ok{color:var(--ok)}.hide{display:none}
+.m{white-space:normal;border-bottom:1px solid var(--b);padding:8px 0}
+</style></head><body><main>
+<div id="login" class="card hide"><h2>Teacher login</h2><input id="em" type="email" placeholder="Email"> <input id="pw" type="password" placeholder="Password"> <button class="p" id="go">Sign in</button> <span id="err" class="no"></span></div>
+<div id="dash" class="hide"><div style="display:flex;justify-content:space-between;align-items:center"><h2>👩‍🏫 Class dashboard</h2><span class="sm"><span id="onl"></span> online · refreshes every 10s · <a href="#" id="out">sign out</a></span></div>
+<div class="card"><table><thead><tr><th>Student</th><th>Solved</th><th>Correct</th><th>Mistakes</th><th>Accuracy</th><th>Now on</th><th>Last seen</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="det" class="hide card"></div></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="questions.js"></script>
+<script>
+const $=s=>document.querySelector(s),sb=supabase.createClient(CFG.URL,CFG.KEY),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let sel=null,tf='all',timer;const ago=d=>{const s=(Date.now()-new Date(d))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' d ago'};
+async function boot(){const{data:{session}}=await sb.auth.getSession();session&&!session.user.is_anonymous?dash():($('#login').classList.remove('hide'),$('#dash').classList.add('hide'))}
+$('#go').onclick=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?$('#err').textContent=error.message:(location.reload())};
+$('#out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload()};
+async function dash(){$('#login').classList.add('hide');$('#dash').classList.remove('hide');await load();timer=setInterval(load,10000)}
+async function load(){const{data,error}=await sb.from('student_stats').select('*').order('last_seen',{ascending:false});if(error)return $('#rows').innerHTML=`<tr><td class="no">${esc(error.message)} — is this account in the teachers table?</td></tr>`;
+ let on=0;$('#rows').innerHTML=data.map(s=>{const o=Date.now()-new Date(s.last_seen)<50000;on+=o;const w=s.solved-s.correct;return`<tr class="s" data-id="${s.id}"><td><span class="dot ${o?'on':''}"></span>${esc(s.name)}</td><td>${s.solved}/${TOPICS.length*100}</td><td class="ok">${s.correct}</td><td class="no">${w}</td><td>${s.solved?Math.round(100*s.correct/s.solved)+'%':'–'}</td><td>${s.current_topic!=null&&o?esc(TOPICS[s.current_topic].name):'–'}</td><td class="sm">${ago(s.last_seen)}</td></tr>`}).join('')||'<tr><td class="sm">No students yet.</td></tr>';
+ $('#onl').textContent=on;if(sel)detail()}
+$('#rows').onclick=e=>{const r=e.target.closest('tr.s');if(r){sel=r.dataset.id;tf='all';detail(r.children[0].textContent)}};
+async function detail(name){let all=[];for(let f=0;;f+=1000){const{data}=await sb.from('answers').select('topic,qidx,question,chosen,correct_answer,is_correct,created_at').eq('student_id',sel).order('created_at',{ascending:false}).range(f,f+999);if(!data)break;all=all.concat(data);if(data.length<1000)break}
+ if(name)$('#det').dataset.n=name;const st={};all.forEach(a=>{const t=st[a.topic]||(st[a.topic]={s:0,c:0});t.s++;t.c+=a.is_correct});
+ const bad=all.filter(a=>!a.is_correct&&(tf=='all'||a.topic==tf));
+ $('#det').classList.remove('hide');$('#det').innerHTML=`<h3>${esc($('#det').dataset.n||'')}</h3><table><thead><tr><th>Lesson</th><th>Solved</th><th>Correct</th><th>Mistakes</th></tr></thead><tbody>${TOPICS.map(t=>{const x=st[t.id];return x?`<tr><td>${t.id+1}. ${esc(t.name)}</td><td>${x.s}/100</td><td class="ok">${x.c}</td><td class="no">${x.s-x.c}</td></tr>`:''}).join('')||'<tr><td class="sm">No answers yet</td></tr>'}</tbody></table>
+ <h3>Mistakes (${bad.length}) <select id="tfs"><option value="all">All lessons</option>${TOPICS.map(t=>`<option value="${t.id}" ${tf==t.id?'selected':''}>${t.id+1}. ${esc(t.name)}</option>`).join('')}</select></h3>
+ ${bad.slice(0,200).map(a=>`<div class="m"><span class="sm">L${a.topic+1} · Q${a.qidx+1}</span><br>${esc(a.question)}<br><span class="no">✗ ${esc(a.chosen)}</span> &nbsp; <span class="ok">✓ ${esc(a.correct_answer)}</span></div>`).join('')}`;
+ $('#tfs').onchange=e=>{tf=e.target.value=='all'?'all':+e.target.value;detail()}}
+boot();
+</script></body></html>
