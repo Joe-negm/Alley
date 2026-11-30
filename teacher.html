@@ -6,6 +6,9 @@
 .card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin:10px 0;overflow-x:auto}input,select,button{font:inherit;color:inherit;padding:10px;border:1px solid var(--b);border-radius:8px;background:var(--c)}
 button.p{background:var(--ac);color:#fff;border:0;cursor:pointer}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--b);white-space:nowrap}th{color:var(--m);font-size:.8rem}tr.s{cursor:pointer}tr.s:hover{background:var(--bg)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:9px;background:var(--off);margin-right:6px}.dot.on{background:var(--ok);box-shadow:0 0 0 3px #16a34a33}.sm{color:var(--m);font-size:.85rem}.no{color:var(--no)}.ok{color:var(--ok)}.hide{display:none}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.2;margin:0 3px;font-size:.95em}.fr i{font-style:normal;padding:0 4px}.fr i:first-child{border-bottom:1.5px solid currentColor}
+.fig{overflow-x:auto;margin:6px 0 12px;text-align:center}.fg{max-width:100%;height:auto}.o .fg{width:100%;max-width:150px}.ol{color:var(--m);margin-right:6px;font-weight:600}.o:has(.fg){text-align:center}
+table.st{border-collapse:collapse;margin:0 auto;font-size:.95rem}table.st th,table.st td{border:1px solid var(--b);padding:3px 10px}table.st td:first-child{border-right:2px solid var(--t);text-align:right}table.st .key{text-align:center!important;font-size:.85rem}
 .m{white-space:normal;border-bottom:1px solid var(--b);padding:8px 0}
 </style></head><body><main>
 <div id="login" class="card hide"><h2>Teacher login</h2><input id="em" type="email" placeholder="Email"> <input id="pw" type="password" placeholder="Password"> <button class="p" id="go">Sign in</button> <span id="err" class="no"></span></div>
@@ -15,7 +18,8 @@ button.p{background:var(--ac);color:#fff;border:0;cursor:pointer}table{width:100
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="questions.js"></script>
 <script>
 const $=s=>document.querySelector(s),sb=supabase.createClient(CFG.URL,CFG.KEY),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let sel=null,tf='all',timer;const ago=d=>{const s=(Date.now()-new Date(d))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' d ago'};
+let sel=null,tf='all',timer;const QC={},pl=s=>String(s).replace(/<span class="fr"><i>(.*?)<\/i><i>(.*?)<\/i><\/span>/g,'($1/$2)').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+const qh=a=>{try{const q=(QC[a.topic]||(QC[a.topic]=TOPICS[a.topic].qs()))[a.qidx];if(q&&pl(q.q)==a.question.replace(' [figure]',''))return q.q+(q.fig?`<div class="fig">${q.fig}</div>`:'')}catch(e){}return esc(a.question)};const ago=d=>{const s=(Date.now()-new Date(d))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' d ago'};
 async function boot(){const{data:{session}}=await sb.auth.getSession();session&&!session.user.is_anonymous?dash():($('#login').classList.remove('hide'),$('#dash').classList.add('hide'))}
 $('#go').onclick=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?$('#err').textContent=error.message:(location.reload())};
 $('#out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload()};
@@ -29,7 +33,7 @@ async function detail(name){let all=[];for(let f=0;;f+=1000){const{data}=await s
  const bad=all.filter(a=>!a.is_correct&&(tf=='all'||a.topic==tf));
  $('#det').classList.remove('hide');$('#det').innerHTML=`<h3>${esc($('#det').dataset.n||'')}</h3><table><thead><tr><th>Lesson</th><th>Solved</th><th>Correct</th><th>Mistakes</th></tr></thead><tbody>${TOPICS.map(t=>{const x=st[t.id];return x?`<tr><td>${t.id+1}. ${esc(t.name)}</td><td>${x.s}/100</td><td class="ok">${x.c}</td><td class="no">${x.s-x.c}</td></tr>`:''}).join('')||'<tr><td class="sm">No answers yet</td></tr>'}</tbody></table>
  <h3>Mistakes (${bad.length}) <select id="tfs"><option value="all">All lessons</option>${TOPICS.map(t=>`<option value="${t.id}" ${tf==t.id?'selected':''}>${t.id+1}. ${esc(t.name)}</option>`).join('')}</select></h3>
- ${bad.slice(0,200).map(a=>`<div class="m"><span class="sm">L${a.topic+1} · Q${a.qidx+1}</span><br>${esc(a.question)}<br><span class="no">✗ ${esc(a.chosen)}</span> &nbsp; <span class="ok">✓ ${esc(a.correct_answer)}</span></div>`).join('')}`;
+ ${bad.slice(0,200).map(a=>`<div class="m"><span class="sm">L${a.topic+1} · Q${a.qidx+1}</span><br>${qh(a)}<br><span class="no">✗ ${esc(a.chosen)}</span> &nbsp; <span class="ok">✓ ${esc(a.correct_answer)}</span></div>`).join('')}`;
  $('#tfs').onchange=e=>{tf=e.target.value=='all'?'all':+e.target.value;detail()}}
 boot();
 </script></body></html>
